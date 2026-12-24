@@ -1,38 +1,21 @@
 # Кристина Лепанова, 49-я когорта — Финальный проект. Инженер по тестированию плюс
 import json
-import os
 import unittest
-from datetime import date, timedelta
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+
+from configuration import get_base_url
+from order_data import make_order_data
+from scooter_api import create_order, get_order_by_track_status_code
 
 
 class OrderTrackingTest(unittest.TestCase):
     def test_get_order_by_track(self):
-        base_url = os.environ.get("SCOOTER_BASE_URL", "").rstrip("/")
-        self.assertTrue(base_url, "Укажите адрес стенда в SCOOTER_BASE_URL")
+        base_url = get_base_url()
 
-        order = {
-            "firstName": "Анна",
-            "lastName": "Тестовая",
-            "address": "Москва, Тестовая улица, дом 10",
-            "metroStation": 204,
-            "phone": "+79991234567",
-            "rentTime": 2,
-            "deliveryDate": (date.today() + timedelta(days=1)).isoformat(),
-            "comment": "Тестовый заказ",
-            "color": ["BLACK"],
-        }
-        create_request = Request(
-            f"{base_url}/api/v1/orders",
-            data=json.dumps(order).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urlopen(create_request, timeout=15) as response:
-            self.assertEqual(response.status, 201)
-            track = json.load(response)["track"]
+        # Сначала создаём заказ и проверяем, что API подтвердил создание.
+        create_status, create_body = create_order(base_url, make_order_data())
+        self.assertEqual(create_status, 201)
 
-        query = urlencode({"t": track})
-        with urlopen(f"{base_url}/api/v1/orders/track?{query}", timeout=15) as response:
-            self.assertEqual(response.status, 200)
+        # Запрашиваем именно созданный заказ по треку из ответа POST.
+        track = json.loads(create_body)["track"]
+        order_status = get_order_by_track_status_code(base_url, track)
+        self.assertEqual(order_status, 200)
